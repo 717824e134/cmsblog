@@ -1,0 +1,321 @@
+package cms;
+public enum status {
+DRAFT,
+REVIEW,
+PUBLISHED
+}
+package cms;
+import java.util.concurrent.atomic.AtomicInteger;
+public class Author {
+protected static AtomicInteger idCounter = new AtomicInteger(1);
+protected int authorId;
+protected String name;
+protected String email;
+protected String bio;
+protected String role;
+protected int publishedCount;
+public Author(String name, String email, String bio, String role) {
+this.authorId = idCounter.getAndIncrement();
+this.name = name;
+this.email = email;
+this.bio = bio;
+this.role = role;
+this.publishedCount = 0;
+}
+public int getAuthorId() { return authorId; }
+public String getName() { return name; }
+public void setName(String name) { this.name = name; }
+public String getEmail() { return email; }
+public void setEmail(String email) { this.email = email; }
+public String getBio() { return bio; }
+public void setBio(String bio) { this.bio = bio; }
+public String getRole() { return role; }
+public void setRole(String role) { this.role = role; }
+public int getPublishedCount() { return publishedCount; }
+public void incrementPublishedCount() { this.publishedCount++; }
+public boolean canPublish(Post post) {
+return post.getContent() != null && post.getContent().length() >= 20;
+}
+@Override
+public String toString() {
+return String.format("Author[%d] %s (%s)", authorId, name, role);
+}
+}
+package cms;
+public class GuestAuthor extends Author {
+private String affiliation;
+private int maxPostsAllowed;
+public GuestAuthor(String name, String email, String bio, String affiliation, int maxPostsAllowed) {
+super(name, email, bio, "Guest");
+this.affiliation = affiliation;
+this.maxPostsAllowed = maxPostsAllowed;
+}
+public String getAffiliation() { return affiliation; }
+public void setAffiliation(String affiliation) { this.affiliation = affiliation; }
+public int getMaxPostsAllowed() { return maxPostsAllowed; }
+public void setMaxPostsAllowed(int maxPostsAllowed) { this.maxPostsAllowed = maxPostsAllowed; }
+@Override
+public boolean canPublish(Post post) {
+if (getPublishedCount() >= maxPostsAllowed) {
+return false;
+}
+return post.getContent() != null && post.getContent().length() >= 50;
+}
+}
+package cms;
+import java.util.concurrent.atomic.AtomicInteger;
+public class Category {
+private static final AtomicInteger idCounter = new AtomicInteger(0);
+private final int categoryId;
+private String name;
+private String description;
+private Category parent;
+public Category(String name, String description, Category parent) {
+this.categoryId = idCounter.incrementAndGet();
+this.name = name;
+this.description = description;
+this.parent = parent;}
+public int getCategoryId() { return categoryId; }
+public String getName() { return name; }
+public void setName(String name) { this.name = name; }
+public String getDescription() { return description; }
+public void setDescription(String description) { this.description = description; }
+public Category getParent() { return parent; }
+public void setParent(Category parent) { this.parent = parent; }
+@Override
+public String toString() {
+return String.format("Category[%d] %s",
+categoryId,
+name == null ? "<unnamed>" : name
+);
+}
+}
+Post.java:
+package cms;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+public class Post {
+private static AtomicInteger idCounter = new AtomicInteger(1);
+private int postId;
+private String title;
+private String content;
+private Status status;
+private Set<String> tags;
+private Category category;
+private Author author;
+private LocalDateTime createdAt;
+private LocalDateTime updatedAt;
+private LocalDateTime  publishedAt;
+public Post(String title, String content, Author author) {
+this.postId = idCounter.getAndIncrement();
+this.title = title;
+this.content = content;
+this.author = author;
+this.status = Status.DRAFT;
+this.tags = new HashSet<>();
+this.createdAt = LocalDateTime.now();
+this.updatedAt = this.createdAt;
+}
+public int getPostId() { return postId; }
+public String getTitle() { return title; }
+public void setTitle(String title) { this.title = title; touch(); }
+public String getContent() { return content; }
+public void setContent(String content) { this.content = content; touch(); }
+public Status getStatus() { return status; }
+protected void setStatus(Status status) {
+this.status = status;
+if (status == Status.PUBLISHED) {
+this.publishedAt = LocalDateTime.now();
+}
+touch();
+}
+public Set<String> getTags() { return tags; }
+public void addTag(String tag) { this.tags.add(tag); touch(); }
+public void removeTag(String tag) { this.tags.remove(tag); touch(); }
+public Category getCategory() { return category; }
+protected void setCategory(Category category) { this.category = category; touch(); }
+public Author getAuthor() { return author; }
+public LocalDateTime getCreatedAt() { return createdAt; }
+public LocalDateTime getUpdatedAt() { return updatedAt; }
+public LocalDateTime getPublishedAt() { return publishedAt; }
+private void touch() { this.updatedAt = LocalDateTime.now(); }
+@Override
+public String toString() {
+return String.format(
+"Post[%d] %s - %s (status=%s)",
+postId,
+title,
+author != null ? author.getName() : "Unknown",
+status
+);
+}
+public enum Status {
+DRAFT, REVIEW, PUBLISHED
+}
+}
+CMSService.java:
+package cms;
+import java.time.LocalDateTime;
+import java.util.*;
+import java.util.stream.Collectors;
+public class CMSService {
+private Map<Integer, Author> authors = new HashMap<>();
+private Map<Integer, Post> posts = new HashMap<>();
+private Map<Integer, Category> categories = new HashMap<>();
+public Author addAuthor(Author author) {
+authors.put(author.getAuthorId(), author);
+return author;
+}
+public Category addCategory(Category category) {
+categories.put(category.getCategoryId(), category);
+return category;}
+public Post createPost(String title, String content, Author author) {
+Post p = new Post(title, content, author);
+posts.put(p.getPostId(), p);
+return p;
+}
+public void editPost(int postId, String newTitle, String newContent) {
+Post p = posts.get(postId);
+if (p == null) {
+System.out.println("Post not found: " + postId);
+return;
+}
+if (p.getStatus() == Post.Status.PUBLISHED) {
+System.out.println("Cannot edit published post.");
+return;
+}
+p.setTitle(newTitle);
+p.setContent(newContent);
+System.out.println("Edited post: " + p);
+}
+public void categorizePost(int postId, int categoryId) {
+Post p = posts.get(postId);
+Category c = categories.get(categoryId);
+if (p == null || c == null) {
+System.out.println("Post or Category not found.");
+return;
+}
+p.setCategory(c);
+System.out.println("Assigned category " + c.getName() + " to post " + p.getTitle());
+}
+public void submitForReview(int postId) {
+Post p = posts.get(postId);
+if (p == null) {
+System.out.println("Post not found.");
+return;}
+if (p.getStatus() != Post.Status.DRAFT) {
+System.out.println("Only draft posts can be submitted.");
+return;
+}
+p.setStatus(Post.Status.REVIEW);
+System.out.println("Post submitted for review: " + p);}
+public void publishPost(int postId, Author actor) {
+Post p = posts.get(postId);
+if (p == null) {
+System.out.println("Post not found.");
+return;
+}
+if (p.getStatus() == Post.Status.PUBLISHED) {
+System.out.println("Already published.");
+return;
+}
+if (p.getStatus() != Post.Status.REVIEW) {
+System.out.println("Post must be in REVIEW state to publish. Current: " + p.getStatus());
+return;
+}
+if (!actor.canPublish(p)) {
+System.out.println("Author " + actor.getName() + " is not allowed to publish this post (policy).");
+return;
+}
+p.setStatus(Post.Status.PUBLISHED);
+actor.incrementPublishedCount();
+System.out.println("Published: " + p + " at " + p.getPublishedAt());
+}
+public List<Post> listByCategory(int categoryId) {
+return posts.values().stream()
+.filter(p -> p.getCategory() != null && p.getCategory().getCategoryId() == categoryId)
+.collect(Collectors.toList());
+}
+public Map<Author, Integer> authorPublicationCounts() {
+Map<Author, Integer> m = new HashMap<>();
+for (Author a : authors.values()) {
+m.put(a, a.getPublishedCount());
+}
+return m;
+}
+public List<Post> search(String titleQuery) {
+String q = titleQuery.toLowerCase();
+return posts.values().stream()
+.filter(p -> p.getTitle() != null && p.getTitle().toLowerCase().contains(q))
+.collect(Collectors.toList());
+}
+public List<Post> search(String query, boolean searchTag) {
+if (!searchTag) return search(query);
+String t = query.toLowerCase();
+return posts.values().stream()
+.filter(p -> p.getTags().stream().anyMatch(x -> x.toLowerCase().equals(t)))
+.collect(Collectors.toList());
+}
+public List<Post> search(LocalDateTime from, LocalDateTime to) {
+return posts.values().stream()
+.filter(p -> p.getCreatedAt().compareTo(from) >= 0 && p.getCreatedAt().compareTo(to) <= 0)
+.collect(Collectors.toList());
+}
+public Collection<Post> listAllPosts() {
+return posts.values();
+}
+}
+CMSAppMain.java:
+package cms;
+import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
+import java.util.List
+import java.util.Map;
+public class CMSAppMain {
+public static void main(String[] args) {
+CMSService service = new CMSService();
+Author staff1 = new Author("Aisha Kumar", "aisha@example.com", "Senior tech writer", "Staff");
+Author staff2 = new Author("Ravi Patel", "ravi@example.com", "Sports writer", "Staff");
+Author guest1 = new GuestAuthor("Neha Rao", "neha@example.org", "Guest columnist", "University X",10);
+service.addAuthor(staff1);
+service.addAuthor(staff2);
+service.addAuthor(guest1);
+Category tech = new Category("Technology", "All about tech", null);
+Category sports = new Category("Sports", "Sporting news", null);
+Category ai = new Category("AI", "Artificial Intelligence", tech);
+service.addCategory(tech);
+service.addCategory(sports);
+service.addCategory(ai);
+Post p1 = service.createPost("Intro to Java OOP",
+"This article explains OOP concepts in Java. It has sufficient content to pass policies.", staff1);
+p1.addTag("java");
+p1.addTag("oop");
+Post p2 = service.createPost("Daily Football Recap",
+"Results from last night's matches.", staff2);
+p2.addTag("football");
+Post p3 = service.createPost("Guest Thoughts on AI",
+"In-depth guest analysis on the ethics of AI and its future in society. This content is longer than fifty characters to satisfy guest policy.", guest1);
+p3.addTag("ai");
+p3.addTag("ethics");
+service.categorizePost(p1.getPostId(), tech.getCategoryId());
+service.categorizePost(p2.getPostId(), sports.getCategoryId());
+service.categorizePost(p3.getPostId(), ai.getCategoryId());
+service.publishPost(p1.getPostId(), staff1); // staff -> should succeed
+service.publishPost(p2.getPostId(), staff2); // too short -> should fail
+service.publishPost(p3.getPostId(), guest1); // guest -> should succeed (long enough)
+System.out.println("\n--- Category Archives: Technology ---");
+List<Post> techPosts = service.listByCategory(tech.getCategoryId());
+System.out.println("\n--- Category Archives: AI ---");
+List<Post> aiPosts = service.listByCategory(ai.getCategoryId());
+service.search("ai", true).forEach(System.out::println);
+System.out.println("\n--- Search by date range (last 1 hour) ---");
+service.search(oneHourAgo, now).forEach(System.out::println);
+System.out.println("\n--- Author Publication Counts ---");
+Map<Author, Integer> counts = service.authorPublicationCounts();
+counts.forEach((a, c) -> System.out.println(a.getName() + " (" + a.getRole() + "): " + c));
+System.out.println("\n--- All Posts and Statuses ---");
+service.listAllPosts().forEach(
+p -> System.out.println(p + " [category=" +
+(p.getCategory()!=null ? p.getCategory().getName() : "none") + "]"));
+}
